@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<title>Windows Hum</title>
+<style>
+  :root { --page: #1d2150; --bar-bg: rgba(20, 15, 44, .8); --bar-fg: #f3e9d8; --bar-line: rgba(255, 255, 255, .16); --hover: rgba(255, 255, 255, .12); --panel: #17112f; --panel-fg: #eee4d4; --accent: #ffb86b; }
+  html, body { margin: 0; height: 100%; background: var(--page); overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  .bar {
+    position: fixed; left: 50%; bottom: 14px; display: flex; gap: 4px; padding: 4px; border-radius: 999px;
+    background: var(--bar-bg); border: 1px solid var(--bar-line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transform: translate(-50%, 160%); opacity: 1; transition: transform .9s cubic-bezier(.2, .8, .2, 1), opacity .8s;
+  }
+  .bar.up { transform: translate(-50%, 0); }
+  .bar button {
+    width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--bar-fg);
+    cursor: pointer; display: grid; place-items: center; padding: 0;
+  }
+  .bar button:hover, .bar button:focus-visible { background: var(--hover); outline: none; }
+  .bar button.primary { background: var(--accent); color: #1a1030; }
+  .bar button.on { background: var(--hover); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .bar button.primary:hover { filter: brightness(1.08); }
+  .bar button:disabled { opacity: .35; cursor: default; }
+  .tab {
+    position: fixed; left: 50%; bottom: 0; z-index: 3; width: 40px; height: 15px; padding: 0; border: 0; border-radius: 10px 10px 0 0; cursor: pointer; transform: translateX(-50%);
+    background: var(--bar-bg); color: var(--bar-fg); display: grid; place-items: center; opacity: .5; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transition: bottom .9s cubic-bezier(.2, .8, .2, 1), opacity .4s, border-radius .4s;
+  }
+  .tab:hover, .tab:focus-visible { opacity: 1; outline: none; }
+  .tab.up { bottom: 59px; opacity: .6; border-radius: 10px 10px 0 0; }
+  .tab svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .bar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .speed {
+    position: fixed; left: 50%; bottom: 82px; z-index: 4; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); box-sizing: border-box;
+    padding: 6px 10px; border-radius: 999px; background: var(--bar-bg); color: var(--bar-fg); border: 1px solid var(--bar-line);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+    opacity: 0; pointer-events: none; transform: translate(-50%, 10px); transition: opacity .25s, transform .3s cubic-bezier(.2, .8, .2, 1);
+  }
+  .speed.open { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+  .speedVal { min-width: 46px; text-align: center; font-weight: 600; font-size: 14px; }
+  .speed input { width: 110px; accent-color: var(--accent); }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+  .chips button { border: 0; background: var(--hover); color: inherit; cursor: pointer; font: inherit; padding: 5px 8px; border-radius: 999px; font-size: 12px; }
+  .chips button.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .chips button:hover, .chips button:focus-visible { filter: brightness(1.25); outline: none; }
+  @media (max-width: 560px) { .speed { flex-wrap: wrap; justify-content: center; border-radius: 18px; } }
+  .clock {
+    position: fixed; right: 18px; top: 14px; color: #fff; font: 500 15px/1 ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; letter-spacing: .06em;
+    opacity: .75; text-shadow: 0 1px 8px rgba(20, 15, 44, .6); pointer-events: none; font-variant-numeric: tabular-nums; text-align: right;
+  }
+  .clock #wx { margin-top: 6px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
+  .info {
+    position: fixed; left: 16px; top: 16px; width: max-content; max-width: calc(100vw - 32px); z-index: 5;   /* the box is as wide as the one-line subtitle */
+    transform: translateX(calc(-100% - 28px)); visibility: hidden; transition: transform .55s cubic-bezier(.2, .8, .2, 1), visibility 0s .55s;
+  }
+  .info.open { transform: none; visibility: visible; transition: transform .55s cubic-bezier(.2, .8, .2, 1), visibility 0s; }
+  .sheet {
+    position: relative; box-sizing: border-box; padding: 20px 18px 15px; border-radius: 16px; background: rgba(23, 17, 47, .62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: var(--panel-fg);
+    font: 400 16px/1.45 "Cormorant Garamond", Georgia, "Times New Roman", serif; box-shadow: 0 10px 32px rgba(0, 0, 0, .28);
+  }
+  .sheet h2 { margin: 0; font-size: 34px; font-weight: 500; letter-spacing: .02em; line-height: 1.1; }
+  .sheet p { margin: 9px 0 0; width: 0; min-width: 100%; }   /* the paragraphs wrap to the width the subtitle sets */
+  .sheet .sub { margin-top: 4px; opacity: .75; font-style: italic; font-size: 15.5px; white-space: nowrap; width: auto; min-width: 0; }
+  .sheet .credit { font-size: 14px; opacity: .7; }
+  .sheet .small { font-size: 8px; letter-spacing: .14em; text-transform: uppercase; opacity: .5; margin-top: 14px; }
+  .sheet { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .sheet.drag { cursor: grabbing; }
+  @media (max-width: 420px) { .info { width: calc(100vw - 32px); } .sheet .sub { white-space: normal; width: 0; min-width: 100%; } }
+  .sheet .close { position: absolute; top: 5px; right: 5px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 18px; }
+  .sheet .close:hover, .sheet .close:focus-visible { background: var(--hover); outline: none; }
+  @media (prefers-reduced-motion: reduce) { .bar, .tab, .info, .info.open, .clock { transition-duration: .01s; } }
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="A paper-cut Toronto skyline with the CN Tower, through a whole day in sixty seconds, starting from your own clock. Its windows light up at dusk and each hums one note of a slow lullaby. Touch a window to wake it. Space pauses, A is autoplay, S saves, M changes the sound."></canvas>
+<div class="clock"><div id="ck"></div><div id="wx"></div></div>
+<button class="tab" id="barTab" type="button" aria-label="Show the controls"></button>
+<div class="bar" id="bar" role="toolbar" aria-label="Controls">
+  <button id="infoBtn" type="button" aria-label="About this piece" title="About this piece (I)"></button>
+  <button id="restartBtn" type="button" aria-label="Back to the current time" title="Back to the current time (R). Shift-click or Shift+R: back to day 001 at midnight"></button>
+  <button id="modeBtn" class="primary" type="button" aria-label="Start" title="Start (Space)"></button>
+  <button id="autoBtn" type="button" aria-label="Autoplay: on" title="Autoplay: on (A)"></button>
+  <button id="soundBtn" type="button" aria-label="Sound: soft" title="Sound: soft (M)"></button>
+  <button id="speedBtn" type="button" aria-label="Day length: 60 seconds" title="How long a day takes" aria-expanded="false"></button>
+</div>
+<div class="speed" id="speedPop" role="group" aria-label="How long a day takes" aria-hidden="true">
+  <span class="speedVal" id="speedVal">60 s</span>
+  <input id="spRange" type="range" min="0" max="1000" step="1" value="0" aria-label="Day length">
+  <div class="chips" id="spChips"></div>
+</div>
+<aside class="info" id="info" role="dialog" aria-labelledby="infoTitle" aria-hidden="true">
+  <div class="sheet">
+    <button class="close" id="infoClose" type="button" aria-label="Close">&times;</button>
+    <h2 id="infoTitle">Windows Hum</h2>
+    <p class="sub">Toronto, a soundscape in the blink of an eye.</p>
+    <p>A day passes over time, and the seasons turn. As dusk falls, each window lights and hums a note.</p>
+    <p>Touch a window, or the tower, to light it up and hear it hum.</p>
+    <p class="credit">Idea and direction by Iqrar Rizvi. Code and sound by Claude.</p>
+    <p class="small">AI-assisted and AI-generated art.</p>
+  </div>
+</aside>
+
+<script>
+'use strict';
+
+/* ---------- constants ---------- */
+const VW = 1600, VH = 1100;                 // the city is drawn in this virtual space, anchored to the bottom
+const DAY = 60;                             // seconds for a whole day
+const E = 0.56;                             // seconds per eighth note (slow 6/8 lullaby)
+const SCALE = [0, 2, 4, 7, 9];              // D major pentatonic
+const PH = {
+  A: [[3,3],[2,2],[1,1],[2,3],[0,3],[3,3],[4,2],[3,1],[2,6]],
+  B: [[4,3],[3,2],[2,1],[3,3],[1,3],[2,3],[1,2],[0,1],[0,6]],
+  C: [[5,3],[4,2],[3,1],[4,3],[3,3],[2,3],[3,2],[1,1],[2,6]],
+  D: [[3,3],[1,2],[0,1],[1,3],[-1,3],[0,3],[1,2],[-1,1],[0,6]]
+};
+const ORDER = 'ABACBCDD';
+const TOTAL8 = ORDER.length * 24, MELODY = TOTAL8 * E, LOOP_GAP = 6;
+const LEVELS = [['soft', 1.0], ['quiet', 0.4], ['mute', 0]];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const WARM = ['#ffe9b8', '#ffdf9c', '#f5f0dc', '#ffd28a', '#e8f2ff', '#ffd48a'];
+const ACCENT = ['#d0143c', '#ff3d5a', '#ff5c9a', '#d83fb0', '#9b4ce6'];   // a few windows glow in stage-light colours: crimson, red, hot pink, magenta, violet
+
+// layer colors for day, dusk and night
+const LAYERS = [
+  { pal: ['#b3bfd6', '#9a90b6', '#2e3366'], slab: ['#d9ccb6', '#a898ac', '#34345f'] },
+  { pal: ['#7385ab', '#6b5f92', '#20245a'], slab: ['#cdbfa6', '#9a8aa0', '#2c2e62'] },
+  { pal: ['#4e5e86', '#43386a', '#121540'], slab: ['#d3c4a8', '#8f7f92', '#2a2a50'] }
+];
+// the sky through the day: hour, top, middle, horizon, palette (0 day, 1 dusk, 2 night), darkness
+const KF = [
+  [0,    '#0c1030', '#1a2048', '#3b3260', 2, 1],
+  [4.5,  '#0c1030', '#1a2048', '#3b3260', 2, 1],
+  [5.7,  '#2c3463', '#7a5f8a', '#e9a98e', 1, 0.6],
+  [7.2,  '#6f8fc0', '#c9b6c4', '#f6d2a8', 0.55, 0.2],
+  [9,    '#7fb0e0', '#b8d6ee', '#eee4d0', 0, 0],
+  [13,   '#5b9bd8', '#9cc7ea', '#d6e8f4', 0, 0],
+  [16.5, '#6aa0d6', '#aecbe6', '#f1dfc4', 0, 0.05],
+  [18.4, '#7d7aa8', '#d7a0a8', '#f2c196', 1, 0.35],
+  [19.8, '#35396f', '#5b4a7e', '#c07a7e', 1.5, 0.7],
+  [21.5, '#0c1030', '#1a2048', '#3b3260', 2, 1],
+  [24,   '#0c1030', '#1a2048', '#3b3260', 2, 1]
+];
+
+/* ---------- helpers ---------- */
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ss = v => { v = clamp(v); return v * v * (3 - 2 * v); };
+const lerp = (a, b, t) => a + (b - a) * t;
+function hex(c) { return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); }
+function mixRGB(a, b, t) { return [0, 1, 2].map(i => lerp(a[i], b[i], t)); }
+const css = c => 'rgb(' + c.map(Math.round).join(',') + ')';
+function mix(a, b, t) { return css(mixRGB(hex(a), hex(b), t)); }
+function degFreq(d) { const oct = Math.floor(d / 5), i = ((d % 5) + 5) % 5; return 293.66 * Math.pow(2, (oct * 12 + SCALE[i]) / 12); }
+const gauss = (h, c, w) => { let d = Math.abs(h - c); d = Math.min(d, 24 - d); return Math.exp(-(d * d) / (2 * w * w)); };
+
+/* ---------- the day: dawn and dusk get more of the sixty seconds ---------- */
+const CUM = [0]; const STEPS = 480;
+for (let i = 1; i <= STEPS; i++) { const h = (i - 0.5) * 24 / STEPS; CUM.push(CUM[i - 1] + 0.7 + 1.6 * (gauss(h, 6.3, 1.5) + gauss(h, 19.3, 1.7))); }
+const CUM_END = CUM[STEPS];
+function hourToClock(h) { const f = h / 24 * STEPS, i = Math.min(STEPS - 1, Math.floor(f)); return (CUM[i] + (CUM[i + 1] - CUM[i]) * (f - i)) / CUM_END * DAY; }
+function clockToHour(t) {
+  const target = (t % DAY) / DAY * CUM_END; let lo = 0, hi = STEPS;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (CUM[m] <= target) lo = m; else hi = m; }
+  return (lo + (target - CUM[lo]) / (CUM[hi] - CUM[lo])) * 24 / STEPS;
+}
+function nowHour() { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; }
+let startHour = nowHour(), dayElapsed = 0;
+// How long a whole day takes, from 30 seconds to the real 24 hours. The quick days (60 seconds) give dawn and dusk a longer share; slower days run on an even clock.
+let dayLen = 60;
+function clockState() {
+  const u = dayElapsed * 60 / dayLen;
+  if (dayLen <= 120) { const t = hourToClock(startHour) + u; return { h: clockToHour(t), n: Math.floor(t / 60) }; }
+  const t = startHour / 24 * 60 + u; return { h: (t % 60) / 60 * 24, n: Math.floor(t / 60) };
+}
+const hourNow = () => clockState().h;
+const skyNow = () => sky(hourNow());
+/* ---------- the year: the count starts at today's date and runs up to 365 days, then begins again ---------- */
+function dayOfYear() { const n = new Date(); return Math.min(365, Math.floor((n - new Date(n.getFullYear(), 0, 0)) / 86400000)); }
+let startDay = dayOfYear();
+const dayNow = () => (startDay - 1 + clockState().n) % 365 + 1;
+const seasonOf = d => d >= 80 && d < 172 ? 'spring' : d >= 172 && d < 264 ? 'summer' : d >= 264 && d < 355 ? 'autumn' : 'winter';
+function weatherAt(d, h) {                                   // each day has its own weather: some clear, some with rain, snow, falling leaves or blossom
+  const r = mulberry32(d * 7919 + 13), a = r(), st = 1 + r() * 10, len = Math.min(5 + r() * 8, 23 - st), x = (h - st + 24) % 24, se = seasonOf(d);
+  const amt = x < len ? ss(x / 1.5) * ss((len - x) / 1.5) : 0;
+  const type = se === 'winter' ? (a < 0.6 ? 'snow' : 'clear') : se === 'spring' ? (a < 0.45 ? 'petals' : a < 0.75 ? 'rain' : 'clear') : se === 'summer' ? (a < 0.22 ? 'rain' : 'clear') : (a < 0.55 ? 'leaves' : a < 0.8 ? 'rain' : 'clear');
+  return { se, type, amt: type === 'clear' ? 0 : amt };
+}
+const snowCapAt = d => ss((Math.cos((d - 20) / 365 * 6.2832) - 0.55) / 0.35);   // roofs whiten from late November to mid March
+// The tower's lights move through a palette all day. Holidays have their own colours (Canadian dates, and the 2026 dates of Diwali, Eid and Hanukkah, which move every year);
+// every other day follows its season: icy blues in winter, pastels in spring, bright summer colours, warm autumn colours.
+const SEASON_PAL = {
+  winter: [[150, 200, 255], [200, 225, 255], [120, 160, 255], [170, 140, 255]],
+  spring: [[255, 150, 200], [190, 150, 255], [130, 230, 190], [255, 210, 120]],
+  summer: [[255, 170, 60], [60, 220, 255], [255, 90, 120], [120, 255, 140]],
+  autumn: [[255, 120, 40], [230, 60, 50], [240, 180, 50], [170, 90, 50]]
+};
+const HOLIDAYS = [
+  { from: 1, to: 1, name: 'new year', pal: [[255, 200, 80], [255, 245, 220], [255, 160, 60]] },
+  { from: 45, to: 45, name: 'valentine', pal: [[255, 50, 100], [255, 130, 170], [255, 235, 240]] },
+  { from: 76, to: 76, name: 'st patrick', pal: [[40, 220, 90], [120, 255, 140], [255, 215, 80]] },
+  { from: 79, to: 79, name: 'eid', pal: [[60, 220, 150], [255, 215, 120], [255, 255, 255]] },
+  { from: 147, to: 147, name: 'eid', pal: [[60, 220, 150], [255, 215, 120], [255, 255, 255]] },
+  { from: 152, to: 181, name: 'pride', pal: [[255, 60, 60], [255, 150, 40], [255, 230, 60], [60, 220, 90], [60, 150, 255], [170, 90, 255]] },
+  { from: 182, to: 182, name: 'canada day', pal: [[255, 40, 50], [255, 255, 255], [255, 40, 50]] },
+  { from: 285, to: 285, name: 'thanksgiving', pal: [[255, 140, 40], [220, 80, 40], [240, 190, 60]] },
+  { from: 298, to: 304, name: 'halloween', pal: [[255, 120, 20], [160, 70, 255], [120, 255, 90]] },
+  { from: 312, to: 312, name: 'diwali', pal: [[255, 190, 60], [255, 120, 30], [255, 230, 150], [255, 80, 160]] },
+  { from: 315, to: 315, name: 'remembrance day', pal: [[220, 30, 40], [255, 255, 255]] },
+  { from: 338, to: 346, name: 'hanukkah', pal: [[70, 130, 255], [240, 245, 255]] },
+  { from: 354, to: 360, name: 'christmas', pal: [[255, 40, 50], [60, 230, 100], [255, 255, 255]] },
+  { from: 365, to: 365, name: 'new year eve', pal: [[255, 200, 80], [255, 245, 220], [255, 160, 60]] }
+];
+const towerPalette = d => HOLIDAYS.find(x => d >= x.from && d <= x.to) || { name: '', pal: SEASON_PAL[seasonOf(d)] };
+const WHITE = [255, 250, 240];
+let towerCur = [255, 47, 69];                                      // the tower's colour right now; touched panes turn white, and when all of them are white the whole tower is
+function sky(h) {
+  let i = 0; while (i < KF.length - 2 && h >= KF[i + 1][0]) i++;
+  const a = KF[i], b = KF[i + 1], t = ss((h - a[0]) / (b[0] - a[0]));
+  return { top: mix(a[1], b[1], t), mid: mix(a[2], b[2], t), hor: mix(a[3], b[3], t), p: lerp(a[4], b[4], t), dark: lerp(a[5], b[5], t) };
+}
+function onLevel(h) {                           // how much of the city has its lights on
+  if (h >= 16.5 && h < 20.5) return 0.8 * ss((h - 16.5) / 4);
+  if (h >= 20.5) return 0.8 - 0.1 * ss((h - 20.5) / 3.5);
+  if (h < 4) return 0.7 - 0.25 * ss(h / 4);
+  if (h < 8.5) return 0.45 * (1 - ss((h - 4) / 4.5));
+  return 0;
+}
+function clockText(d, h) {                             // the clock: DDD:HH:MM:SS:MS
+  let ms = Math.floor(h * 3600000) % 86400000; const hh = Math.floor(ms / 3600000), mm = Math.floor(ms / 60000) % 60, sc = Math.floor(ms / 1000) % 60, m3 = ms % 1000;
+  return String(d).padStart(3, '0') + ':' + [hh, mm, sc].map(v => String(v).padStart(2, '0')).join(':') + ':' + String(m3).padStart(3, '0');
+}
+
+/* ---------- Toronto ---------- */
+const wins = [], buildings = [];
+const HS = 0.66;                                                  // building heights are scaled so the whole skyline, tower tip included, fits the screen
+const CN_X = 835, CN_POD = VH - 430, CN_TOP = VH - 690;
+const TB = VH + 120, TP = CN_POD + 36;
+const towerHW = y => 6.5 + 21.5 * Math.pow(1 - clamp((TB - y) / (TB - TP)), 2.4);   // half width of the tower's shaft at height y
+const HAND = [
+  { li: 1, x: 40,   w: 170, h: 560, style: 'curved' },
+  { li: 1, x: 215,  w: 120, h: 430, style: 'glass' },
+  { li: 1, x: 520,  w: 150, h: 660, style: 'glass', blue: true },
+  { li: 1, x: 690,  w: 110, h: 520, style: 'glass' },
+  { li: 1, x: 810,  w: 50,  h: 100, style: 'tower' },
+  { li: 1, x: 870,  w: 150, h: 600, style: 'glass' },
+  { li: 1, x: 1030, w: 120, h: 440, style: 'glass' },
+  { li: 1, x: 1150, w: 150, h: 700, style: 'glass' },
+  { li: 2, x: -30,  w: 230, h: 800, style: 'glass' },
+  { li: 2, x: 200,  w: 200, h: 260, style: 'low' },
+  { li: 2, x: 380,  w: 330, h: 430, style: 'glass' },
+  { li: 2, x: 700,  w: 240, h: 210, style: 'low' },
+  { li: 2, x: 930,  w: 300, h: 330, style: 'glass' },
+  { li: 2, x: 1220, w: 220, h: 620, style: 'slab' },
+  { li: 2, x: 1430, w: 240, h: 900, style: 'glass' }
+];
+function addWindows(b, rnd) {
+  const push = (vx, vy, ww, wh, thr) => { const ai = rnd() < 0.09 ? Math.floor(rnd() * ACCENT.length) : -1; wins.push({ li: b.li, vx, vy, ww, wh, thr, col: ai >= 0 ? ACCENT[ai] : WARM[Math.floor(rnd() * WARM.length)], acc: ai, rj: rnd(), a: 0, pulse: 0, user: false, force: null, voice: 0, vis: true, band: 0, deg: 0 }); };
+  if (b.style === 'glass' || b.style === 'curved') {            // glass towers: a grid of tall, narrow panes, lit a floor at a time
+    const ww = b.li === 1 ? 9 : 13, wh = b.li === 1 ? 14 : 19, gx = b.li === 1 ? 9 : 11, gy = b.li === 1 ? 12 : 14, mg = 12;
+    const cols = Math.floor((b.w - 2 * mg + gx) / (ww + gx)), gw = cols * (ww + gx) - gx, x0 = b.x + (b.w - gw) / 2, start = b.style === 'curved' ? 70 : 38;
+    const rows = Math.floor((b.h - start - 20) / (wh + gy));
+    for (let r = 0; r < rows; r++) { const rowThr = rnd(); for (let c = 0; c < cols; c++) { if (rnd() < 0.1) continue; push(x0 + c * (ww + gx) + ww / 2, b.top + start + r * (wh + gy) + wh / 2, ww, wh, clamp(rowThr * 0.55 + rnd() * 0.45)); } }
+  } else if (b.style === 'low') {
+    const cols = Math.floor((b.w - 30) / 44), rows = 2;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (rnd() < 0.8) push(b.x + 24 + c * 44 + 9, b.top + 34 + r * 46 + 11, 18, 22, rnd());
+  } else if (b.style === 'slab' || b.style === 'grid') {
+    const o = b.style === 'slab' ? { ww: 14, wh: 20, gx: 16, gy: 20, keep: 0.85 } : { ww: 9, wh: 13, gx: 16, gy: 18, keep: 0.5 };
+    const cols = Math.floor((b.w - o.gx) / (o.ww + o.gx)), rows = Math.floor((b.h - o.gy * 2) / (o.wh + o.gy)), gw = cols * (o.ww + o.gx) - o.gx, x0 = b.x + (b.w - gw) / 2;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (rnd() < o.keep) push(x0 + c * (o.ww + o.gx) + o.ww / 2, b.top + o.gy * 1.4 + r * (o.wh + o.gy) + o.wh / 2, o.ww, o.wh, rnd());
+  }
+}
+(function buildCity() {
+  const rnd = mulberry32(11);
+  let x = -70 - rnd() * 40;                                       // far layer: a quiet crowd of distant towers
+  while (x < VW + 70) { const w = 70 + rnd() * 70, h = (260 + rnd() * 280) * HS; buildings.push({ li: 0, x, w, h, top: VH - h, style: 'grid', roof: Math.floor(rnd() * 5), rr: rnd() }); x += w + (rnd() * 16 - 4); }
+  HAND.forEach(b => { b.h = Math.round(b.h * HS); });
+  HAND.forEach(b => buildings.push(Object.assign({ top: VH - b.h, roof: Math.floor(rnd() * 3), rr: rnd() }, b)));
+  buildings.sort((a, b) => a.li - b.li);
+  buildings.forEach(b => { b.tone = (rnd() - 0.5) * 0.14; addWindows(b, rnd); });
+  const tw = (dx, y, ww, wh) => wins.push({ li: 1, vx: CN_X + dx, vy: y, ww, wh, thr: rnd() * 0.5, col: WARM[Math.floor(rnd() * 3)], rj: rnd(), a: 0, pulse: 0, user: false, force: null, voice: 3, vis: true, band: 0, deg: 0, tower: true, sl: 0, wa: 0 });
+  for (let y = TP + 14; y < VH - 14; y += 17) { tw(0, y, 6, 11); if (y > VH - 170 && (y / 17 | 0) % 2) { tw(-14, y + 6, 6, 9); tw(14, y + 6, 6, 9); } }   // a line of lit panes down the tower's shaft
+  for (let i = -3; i <= 3; i++) tw(i * 12, CN_POD - 3 + (Math.abs(i) > 2 ? 2 : 0), 8, 10);                                    // around the pod
+  tw(-5, CN_POD - 97, 6, 8); tw(5, CN_POD - 97, 6, 8);                                                                          // the sky pod
+  for (let y = CN_POD - 122; y > CN_TOP + 26; y -= 26) tw(0, y, 5, 9);                                                         // up the spire
+  const ys = wins.map(w => w.vy), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  wins.forEach(w => { w.band = clamp(Math.floor((1 - (w.vy - y0) / (y1 - y0)) * 10), 0, 9); w.deg = w.band - 3; });
+})();
+const tPanes = wins.filter(w => w.tower), tShaft = tPanes.filter(w => w.vx === CN_X && w.vy > TP), tSpire = tPanes.filter(w => w.vx === CN_X && w.vy < CN_POD - 100), tPod = tPanes.filter(w => Math.abs(w.vy - CN_POD) < 12);
+const winsBy = [0, 1, 2].map(li => wins.filter(w => w.li === li));
+const blds = [0, 1, 2].map(li => buildings.filter(b => b.li === li));
+
+/* ---------- canvas ---------- */
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, dpr = 1, s = 1, ox = 0, oy = 0;
+let shadows = [], stars = [], clouds = [];
+const ACC_GLOW = ACCENT.map(c => makeGlow(hex(c).join(', '))), glowWarm = makeGlow('255, 205, 130'), glowRed = makeGlow('255, 50, 70'), glowBlue = makeGlow('80, 120, 255'), glowWhite = makeGlow('255, 240, 215');
+function makeGlow(rgb) {
+  const g0 = document.createElement('canvas'); g0.width = g0.height = 64;
+  const c = g0.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(' + rgb + ', 1)'); g.addColorStop(0.35, 'rgba(' + rgb + ', 0.35)'); g.addColorStop(1, 'rgba(' + rgb + ', 0)');
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64); return g0;
+}
+function shapePath(c, b, dx) {
+  const x = b.x + (dx || 0), w = b.w, t = b.top, bot = VH + 120;
+  c.beginPath();
+  if (b.style === 'tower') {                                      // the CN Tower, one outline: a concave shaft, the saucer pod, the sky pod and the stepped spire
+    const cx = CN_X + (dx || 0), p = CN_POD, L = [];
+    for (let i = 0; i <= 16; i++) { const t = i / 16; L.push([-towerHW(TB - t * (TB - TP)), TB - t * (TB - TP)]); }
+    [[-30, p + 14], [-47, p + 3], [-50, p - 3], [-45, p - 9], [-35, p - 14], [-24, p - 21], [-14, p - 26], [-8, p - 30], [-6, p - 36], [-5.5, p - 92],
+     [-12, p - 92], [-12, p - 99], [-6, p - 103], [-3.6, p - 120], [-3.6, p - 160], [-2.4, p - 162], [-2.4, p - 205], [-1.4, p - 207], [-0.6, CN_TOP]].forEach(q => L.push(q));
+    L.forEach((q, i) => i ? c.lineTo(cx + q[0], q[1]) : c.moveTo(cx + q[0], q[1]));
+    c.lineTo(cx, CN_TOP - 6);
+    for (let i = L.length - 1; i >= 0; i--) c.lineTo(cx - L[i][0], L[i][1]);
+    c.closePath();
+    return;
+  }
+  if (b.style === 'curved') {
+    c.moveTo(x, bot); c.lineTo(x, t + 120); c.quadraticCurveTo(x + 8, t + 20, x + w * 0.62, t - 12); c.quadraticCurveTo(x + w * 0.9, t - 20, x + w, t - 34); c.lineTo(x + w, bot); c.closePath();
+    return;
+  }
+  c.rect(x, t, w, bot - t);
+  if (b.style === 'low') { c.rect(x + w * 0.1, t - 26, w * 0.22, 28); c.rect(x + w * 0.5, t - 16, w * 0.3, 18); c.rect(x + w * 0.62, t - 40, 16, 26); return; }
+  if (b.style === 'slab') { c.rect(x + w * 0.15, t - 22, w * 0.5, 24); return; }
+  if (b.style === 'glass') { c.rect(x + w * 0.18, t - 18, w * 0.64, 20); if (b.rr > 0.5) c.rect(x + w * 0.45, t - 50, 3, 34); return; }
+  if (b.roof === 1) c.rect(x + w * 0.2, t - 34 - b.rr * 30, w * 0.6, 40 + b.rr * 30);
+  if (b.roof === 2) { c.moveTo(x - 4, t); c.lineTo(x + w / 2, t - 40 - b.rr * 28); c.lineTo(x + w + 4, t); c.closePath(); }
+  if (b.roof === 3) { c.rect(x + w * 0.62, t - 26, 24, 28); }
+  if (b.roof === 4) { c.rect(x + w * 0.3, t - 56 - b.rr * 20, 3, 60 + b.rr * 20); }
+}
+function bakeShadows() {                                        // soft paper shadows, drawn once; only the shadow lands on the canvas
+  const OFF = 6000;
+  return [0, 1, 2].map(li => {
+    const sp = document.createElement('canvas'); sp.width = Math.ceil(W * dpr); sp.height = Math.ceil(H * dpr);
+    const c = sp.getContext('2d');
+    c.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+    c.fillStyle = '#000'; c.shadowColor = 'rgba(10, 8, 40, 0.4)'; c.shadowBlur = 16 * s * dpr; c.shadowOffsetX = OFF; c.shadowOffsetY = -7 * s * dpr;
+    blds[li].forEach(b => { shapePath(c, b, -OFF / (dpr * s)); c.fill(); });
+    return sp;
+  });
+}
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  s = Math.max(W / VW, H / VH);
+  ox = (W - VW * s) / 2; oy = H - VH * s;
+  wins.forEach(w => { const x = ox + w.vx * s, y = oy + w.vy * s; w.vis = x > -60 && x < W + 60 && y > -10 && y < H + 10; });
+  shadows = bakeShadows();
+  const r = mulberry32(5);
+  stars = Array.from({ length: 240 }, () => { const big = r() < 0.16; return { x: r(), y: Math.pow(r(), 1.3) * 0.62, r: big ? 1.3 + r() * 0.9 : 0.6 + r() * 0.8, big, ph: r() * 6.28, per: 2.5 + r() * 4.5 }; });
+  clouds = Array.from({ length: 5 }, () => ({ x: r(), y: 0.08 + r() * 0.3, sz: 0.1 + r() * 0.08, v: 4 + r() * 6 }));
+}
+
+/* ---------- audio ---------- */
+let ac = null, master, voiceIn, userBus, songBus = null;
+let levelIdx = 0;
+let song = null, q = [], chorus = 0, timer = 0;
+function impulse(sec, decay) {
+  const n = Math.floor(ac.sampleRate * sec), buf = ac.createBuffer(2, n, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay); }
+  return buf;
+}
+function initAudio() {
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  master = ac.createGain(); master.gain.value = 0;
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 3;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200;
+  voiceIn = ac.createGain();
+  const dry = ac.createGain(); dry.gain.value = 0.8;
+  const conv = ac.createConvolver(); conv.buffer = impulse(2.8, 3);
+  const wet = ac.createGain(); wet.gain.value = 0.38;
+  voiceIn.connect(dry).connect(lp); voiceIn.connect(conv).connect(wet).connect(lp);
+  lp.connect(comp).connect(master).connect(ac.destination);
+  userBus = ac.createGain(); userBus.connect(voiceIn);
+  window.__analyser = ac.createAnalyser(); master.connect(window.__analyser);
+  const t = ac.currentTime; master.gain.setValueAtTime(0, t); master.gain.linearRampToValueAtTime(LEVELS[levelIdx][1], t + 3);
+}
+function setLevel() {
+  if (!ac) return;
+  const t = ac.currentTime;
+  master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t); master.gain.setTargetAtTime(LEVELS[levelIdx][1], t, 0.15);
+}
+function tone(type, f, when, att, dur, peak, dest) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(peak, when + att);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + att + dur);
+  o.connect(g).connect(dest); o.start(when); o.stop(when + att + dur + 0.05);
+}
+function box(f, when, dur, v, dest) {            // the lullaby: a soft music box
+  tone('sine', f, when, 0.012, dur, v, dest);
+  tone('sine', f * 2, when, 0.01, dur * 0.6, v * 0.22, dest);
+  tone('sine', f * 4.01, when, 0.008, dur * 0.25, v * 0.07, dest);
+}
+const VOICES = [                                  // the voices of windows you wake
+  (f, t, v, d) => { tone('triangle', f, t, 0.09, 1.6, v * 0.9, d); tone('sine', f * 2, t, 0.1, 1.2, v * 0.15, d); },
+  (f, t, v, d) => { tone('sine', f * 2, t, 0.005, 1.1, v, d); tone('sine', f * 2 * 2.76, t, 0.004, 0.25, v * 0.15, d); },
+  (f, t, v, d) => { tone('sine', f, t, 0.35, 2.6, v * 0.8, d); tone('sine', f * 1.004, t, 0.35, 2.6, v * 0.8, d); },
+  (f, t, v, d) => { tone('sine', f, t, 0.006, 3.2, v, d); tone('sine', f * 2.4, t, 0.006, 1.6, v * 0.12, d); tone('sine', f * 3, t, 0.006, 1.0, v * 0.06, d); }
+];
+function songEvents() {
+  const ev = []; let t8 = 0;
+  [...ORDER].forEach((k, pi) => {
+    ev.push({ t8, type: 'pad', len: 24 });
+    PH[k].forEach(([d, len]) => { ev.push({ t8, type: 'note', d, len }); t8 += len; });
+    for (let b = 0; b < 4; b++) ev.push({ t8: pi * 24 + b * 6, type: 'bass', d: (b % 2 ? 1 : -4) });
+  });
+  return ev.sort((a, b) => a.t8 - b.t8);
+}
+function startSong(T0) {
+  if (!songBus) { songBus = ac.createGain(); songBus.connect(voiceIn); }
+  song = { T0, events: songEvents(), i: 0 };
+}
+function stopSong() {
+  if (songBus) { const old = songBus; old.gain.setTargetAtTime(0, ac.currentTime, 0.35); setTimeout(() => old.disconnect(), 3000); songBus = null; }
+  song = null; q = q.filter(e => e.type === 'pulse');
+}
+function scheduleTick() {
+  if (mode !== 'auto' || !song) return;
+  if (ac.currentTime >= song.T0 + MELODY + LOOP_GAP) startSong(song.T0 + MELODY + LOOP_GAP);
+  const look = ac.currentTime + 1.2;
+  while (song.i < song.events.length) {
+    const e = song.events[song.i], at = song.T0 + e.t8 * E;
+    if (at > look) break;
+    song.i++;
+    const dur = e.len * E;
+    if (e.type === 'note') {
+      box(degFreq(e.d), at, Math.min(dur * 1.5, 3.4), 0.24, songBus);
+      q.push({ at, type: 'pulse', band: e.d + 3 });
+      wins.filter(w => w.force === true && w.user && ((w.deg % 5) + 5) % 5 === ((e.d % 5) + 5) % 5).slice(0, 3).forEach(w => {
+        const when = at + 0.3 + Math.random() * 0.6; VOICES[w.voice](degFreq(w.deg) * (w.deg < 0 ? 2 : 1), when, 0.06, songBus); q.push({ at: when, type: 'echo', w });
+      });
+    } else if (e.type === 'bass') tone('sine', degFreq(e.d) / 2, at, 0.04, 2.6, 0.13, songBus);
+    else if (e.type === 'pad') [degFreq(0) / 2, degFreq(3) / 2].forEach(f => tone('sine', f, at, 3, dur + 3, 0.04, songBus));
+  }
+}
+function processQueue() {
+  if (!ac) return;
+  const now = ac.currentTime;
+  q = q.filter(e => {
+    if (e.at > now) return true;
+    if (e.type === 'echo') e.w.pulse = 0.8;
+    else {                                              // one window in this note's height shines for the note
+      const near = wins.filter(w => w.vis && Math.abs(w.band - e.band) <= 1), lit = near.filter(w => w.a > 0.3), pool = lit.length ? lit : near;
+      if (pool.length) pool[Math.floor(Math.random() * pool.length)].pulse = 1;
+    }
+    return false;
+  });
+}
+
+/* ---------- modes: paused, then autoplay, then play (your touches only) ---------- */
+const $ = id => document.getElementById(id);
+const bar = $('bar'), restartBtn = $('restartBtn'), modeBtn = $('modeBtn'), autoBtn = $('autoBtn'), soundBtn = $('soundBtn'), infoBtn = $('infoBtn'), infoBox = $('info'), clockEl = $('ck'), wxEl = $('wx');
+const svg = body => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+const icons = {
+  play: svg('<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>'),
+  auto: svg('<path d="M6 7.5v10l8.5-5z" fill="currentColor" stroke="none"/><path d="M18.5 3.5v5M16 6h5"/>'),
+  touch: svg('<circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="7.5"/>'),
+  restart: svg('<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5v4.3h-4.3"/>'),
+  info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".7" fill="currentColor"/>'),
+  snd: [svg('<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>'),
+        svg('<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>'),
+        svg('<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M17 9l5 6M22 9l-5 6"/>')]
+};
+infoBtn.innerHTML = icons.info; restartBtn.innerHTML = icons.restart;
+let mode = 'paused', started = false;
+icons.pause = svg('<path d="M9 5.5v13M15 5.5v13" stroke-width="2.6"/>');
+function ui() {
+  modeBtn.innerHTML = mode === 'paused' ? icons.play : icons.pause;
+  const lbl = mode === 'paused' ? (started ? 'Play' : 'Start') : 'Pause';
+  modeBtn.setAttribute('aria-label', lbl); modeBtn.title = lbl + ' (Space)';
+  const au = mode === 'auto' || (mode === 'paused' && lastRun === 'auto');
+  autoBtn.innerHTML = icons.auto; autoBtn.classList.toggle('on', au);
+  autoBtn.setAttribute('aria-label', 'Autoplay: ' + (au ? 'on' : 'off')); autoBtn.title = 'Autoplay: ' + (au ? 'on, the lullaby sings itself' : 'off, only the windows you touch sing') + ' (A)';
+  soundBtn.innerHTML = icons.snd[levelIdx]; soundBtn.setAttribute('aria-label', 'Sound: ' + LEVELS[levelIdx][0]); soundBtn.title = 'Sound: ' + LEVELS[levelIdx][0] + ' (M)';
+  clockEl.classList.toggle('on', started);
+}
+function setMode(m) {
+  const prev = mode; mode = m;
+  if (m === 'paused') { if (ac) ac.suspend(); }
+  else {
+    if (!ac) initAudio();
+    ac.resume(); started = true;
+    if (prev === 'paused') toggleInfo(false);           // the card steps aside once it starts; the info button brings it back
+  }
+  if (m === 'auto') { if (!song) startSong(ac.currentTime + 0.4); timerOn(); }
+  else if (m === 'play' && ac) stopSong();              // pausing keeps the song where it is; only hands-on lets it go
+  if (m !== 'paused') lastRun = m;
+  ui();
+}
+let lastRun = 'auto';
+function timerOn() { clearInterval(timer); timer = setInterval(scheduleTick, 80); scheduleTick(); }
+const togglePause = () => setMode(mode === 'paused' ? lastRun : 'paused');
+function toggleAuto() {                                 // autoplay on or off, whether the city is running or paused
+  if (mode === 'paused') { lastRun = lastRun === 'auto' ? 'play' : 'auto'; ui(); }
+  else setMode(mode === 'auto' ? 'play' : 'auto');
+}
+/* ---------- how long a day takes ---------- */
+const speedBtn = $('speedBtn'), speedPop = $('speedPop'), spRange = $('spRange'), spVal = $('speedVal'), spChips = $('spChips');
+const PRESETS = [[86400, '24h'], [43200, '12h'], [21600, '6h'], [10800, '3h'], [3600, '1h'], [1800, '30m'], [900, '15m'], [300, '5m'], [60, '60s']];   // 24h is the real time
+const SLOW = 86400, FAST = 30;
+const lenLabel = v => v < 120 ? Math.round(v) + ' s' : v < 7200 ? Math.round(v / 60) + ' min' : +(v / 3600).toFixed(1) + ' h';
+const posToLen = p => FAST * Math.pow(SLOW / FAST, p / 1000), lenToPos = v => Math.log(v / FAST) / Math.log(SLOW / FAST) * 1000;
+icons.speed = svg('<path d="M4.5 17a8 8 0 1 1 15 0"/><path d="M12 16l3.6-4.8"/><circle cx="12" cy="16" r="1.1" fill="currentColor" stroke="none"/>');
+speedBtn.innerHTML = icons.speed;
+spChips.innerHTML = PRESETS.map(([v, t]) => `<button type="button" data-v="${v}" title="A day takes ${lenLabel(v)}${v === 86400 ? ' (real time)' : ''}">${t}</button>`).join('');
+function setDayLen(v) {                                 // the clock carries on from where it is; 24h snaps to the real time
+  v = Math.max(FAST, Math.min(SLOW, Math.round(v)));
+  const c = clockState(); startDay = (startDay - 1 + c.n) % 365 + 1; startHour = c.h; dayElapsed = 0; dayLen = v;
+  if (v >= SLOW) { startHour = nowHour(); startDay = dayOfYear(); }
+  spRange.value = lenToPos(v); spVal.textContent = v >= SLOW ? '24 h live' : lenLabel(v);
+  spChips.querySelectorAll('button').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.v - v) < 1));
+  speedBtn.setAttribute('aria-label', 'Day length: ' + spVal.textContent); speedBtn.title = 'A day takes ' + spVal.textContent + ' ([ and ])';
+}
+function toggleSpeed(open = !speedPop.classList.contains('open')) {
+  speedPop.classList.toggle('open', open); speedPop.setAttribute('aria-hidden', open ? 'false' : 'true'); speedBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  
+}
+function stepLen(dir) { const i = PRESETS.findIndex(([v]) => Math.abs(v - dayLen) < 1); const j = Math.max(0, Math.min(PRESETS.length - 1, (i < 0 ? PRESETS.findIndex(([v]) => v <= dayLen) : i) + dir)); setDayLen(PRESETS[j][0]); }
+speedBtn.onclick = () => toggleSpeed();
+spRange.oninput = () => setDayLen(posToLen(+spRange.value));
+spChips.onclick = e => { if (e.target.dataset.v) setDayLen(+e.target.dataset.v); };
+document.addEventListener('pointerdown', e => { if (speedPop.classList.contains('open') && !speedPop.contains(e.target) && !speedBtn.contains(e.target)) toggleSpeed(false); });
+setDayLen(60);
+function cycleSound() { levelIdx = (levelIdx + 1) % LEVELS.length; setLevel(); ui(); }
+function toggleInfo(open = !infoBox.classList.contains('open')) {
+  infoBox.classList.toggle('open', open); infoBox.setAttribute('aria-hidden', open ? 'false' : 'true');
+  if (open) $('infoClose').focus({ preventScroll: true }); else infoBtn.blur();
+}
+function restart(toZero) {                              // the clock goes back to the current time, or (Shift) to day 001 at midnight; lights you changed are cleared, the speed and the music carry on
+  wins.forEach(w => { w.force = null; w.user = false; w.pulse = 0; });
+  chorus = 0; dayElapsed = 0;
+  if (toZero) { startDay = 1; startHour = 0; } else { startHour = nowHour(); startDay = dayOfYear(); }
+}
+restartBtn.onclick = e => restart(e.shiftKey);
+modeBtn.onclick = togglePause; autoBtn.onclick = toggleAuto; soundBtn.onclick = cycleSound;
+(function () {                                          // the info card can be dragged anywhere on the screen by its body
+  const sheet = infoBox.querySelector('.sheet'); let drag = false, sx = 0, sy = 0, x0 = 0, y0 = 0;
+  const place = (x, y) => { const r = infoBox.getBoundingClientRect(); infoBox.style.left = clamp(x, 8, Math.max(8, innerWidth - r.width - 8)) + 'px'; infoBox.style.top = clamp(y, 8, Math.max(8, innerHeight - r.height - 8)) + 'px'; };
+  sheet.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = infoBox.getBoundingClientRect(); drag = true; x0 = r.left; y0 = r.top; sx = e.clientX; sy = e.clientY; sheet.setPointerCapture(e.pointerId); sheet.classList.add('drag'); });
+  sheet.addEventListener('pointermove', e => { if (drag) place(x0 + e.clientX - sx, y0 + e.clientY - sy); });
+  const end = () => { drag = false; sheet.classList.remove('drag'); };
+  sheet.addEventListener('pointerup', end); sheet.addEventListener('pointercancel', end);
+  addEventListener('resize', () => { if (infoBox.style.left) { const r = infoBox.getBoundingClientRect(); place(r.left, r.top); } });
+})();
+infoBtn.onclick = () => toggleInfo(); $('infoClose').onclick = () => toggleInfo(false);
+
+/* ---------- touching windows ---------- */
+function hit(px, py) {
+  const tx = (px - ox) / s, ty = (py - oy) / s;          // anywhere on the tower, the nearest of its small panes answers, one pane at a time
+  if (ty > CN_TOP - 10 && ty < VH && Math.abs(tx - CN_X) < (ty > TP ? towerHW(ty) + 8 : ty > CN_POD - 34 ? 54 : 12) && !blds[2].some(b => tx > b.x && tx < b.x + b.w && ty > b.top)) {
+    let tb = null, td = 1e9;
+    for (const w of tPanes) { const d = Math.abs(ty - w.vy) + Math.abs(tx - w.vx) * 0.6; if (d < td) { td = d; tb = w; } }
+    return tb;
+  }
+  let best = null, bd = 1e9;
+  for (const w of wins) {
+    if (!w.vis || w.tower) continue;
+    const dx = Math.abs(px - (ox + w.vx * s)) - w.ww * s / 2, dy = Math.abs(py - (oy + w.vy * s)) - w.wh * s / 2;
+    const d = Math.max(dx, dy) - w.li * 2;
+    if (d < 8 && d < bd) { bd = d; best = w; }
+  }
+  return best;
+}
+function wake(w) {
+  if (mode === 'paused') setMode(lastRun);              // touching a window starts the city the way it last ran (autoplay the first time)
+  if (w.tower) {                                        // a tower pane turns white when touched; touch it again and it goes back to the tower's colour at night, or to plain daylight
+    const autoOn = skyNow().dark > 0.4;                 // by night the pane is on by itself, by day it is off
+    w.force = w.force === null ? !autoOn : w.force === false ? true : null;   // off or on, then back to following the hour
+    w.pulse = 1;
+    VOICES[3](degFreq(w.deg) * (w.deg < 0 ? 2 : 1), ac.currentTime + 0.02, w.force === false ? 0.1 : 0.2, userBus);
+    return;
+  }
+  const isOn = w.force !== null ? w.force : onLevel(hourNow()) > w.thr;   // a touch flips this window's light, on or off, whatever the hour
+  w.force = !isOn;
+  if (!w.user) { w.user = true; w.voice = chorus++ % VOICES.length; }
+  w.pulse = 1;
+  VOICES[w.voice](degFreq(w.deg) * (w.deg < 0 ? 2 : 1), ac.currentTime + 0.02, w.force ? 0.22 : 0.12, userBus);   // it pings both ways: brighter when it lights, softer when it goes dark
+}
+cv.addEventListener('pointerdown', e => { const w = hit(e.clientX, e.clientY); if (w) wake(w); });
+const barTab = $('barTab');   // the bar opens and closes only with the arrow tab: no hovering, no edge-sensing, so nothing rises into the soundscape on its own
+const ARROW_UP = svg('<path d="M6 15l6-6 6 6"/>'), ARROW_DOWN = svg('<path d="M6 9l6 6 6-6"/>');
+function paintTab() { const up = bar.classList.contains('up'); barTab.classList.toggle('up', up); barTab.innerHTML = up ? ARROW_DOWN : ARROW_UP; barTab.setAttribute('aria-label', up ? 'Hide the controls' : 'Show the controls'); barTab.title = up ? 'Hide the controls' : 'Show the controls'; }
+const showBar = () => { bar.classList.add('up'); paintTab(); };
+function hideBarNow() { bar.classList.remove('up'); speedPop.classList.remove('open'); speedPop.setAttribute('aria-hidden', 'true'); speedBtn.setAttribute('aria-expanded', 'false'); paintTab(); }
+barTab.onclick = () => { if (bar.classList.contains('up')) { hideBarNow(); barTab.blur(); } else showBar(); };
+paintTab();
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') cv.style.cursor = hit(e.clientX, e.clientY) ? 'pointer' : 'default'; });
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'BUTTON' && e.key === ' ') return;
+  const k = e.key.toLowerCase();
+  if (e.key === ' ') { e.preventDefault(); togglePause(); }
+  else if (k === 'a') toggleAuto();
+  else if (k === 'm') cycleSound();
+  else if (k === 'r') restart(e.shiftKey);
+  else if (k === '[') stepLen(1);
+  else if (k === ']') stepLen(-1);
+  else if (k === 'i') toggleInfo();
+  else if (k === 's') save();
+  else if (e.key === 'Escape') toggleInfo(false);
+});
+function save() { cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'hum-of-windows.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); }
+
+/* ---------- drawing ---------- */
+function layerColor(li, p, slab) { const pal = slab ? LAYERS[li].slab : LAYERS[li].pal, i = Math.min(1, Math.floor(clamp(p, 0, 2))), t = clamp(p, 0, 2) - i; return mix(pal[i], pal[i + 1], t); }
+function drawGlow(cx, cy, rx, ry, c, a) {              // a soft oval of coloured light
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(1, ry / rx);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx), rgb = c.join(',');
+  g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); g.addColorStop(0.4, 'rgba(' + rgb + ',' + (a * 0.3).toFixed(3) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+  ctx.fillStyle = g; ctx.fillRect(-rx, -rx, rx * 2, rx * 2); ctx.restore();
+}
+function halo(x, y, r, img, a) { ctx.globalAlpha = a; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(img, x - r, y - r, r * 2, r * 2); ctx.globalCompositeOperation = 'source-over'; }
+function ball(x, y, r, c0, c1, c2) {                  // a sphere: lit from the upper left, darker toward the lower right
+  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+  g.addColorStop(0, c0); g.addColorStop(0.65, c1); g.addColorStop(1, c2);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+}
+function drawSun(x, y, r, a, low) {                   // wide soft glow, warm glow, a faint corona ring, the ball and a bright rim
+  halo(x, y, r * 9, glowWarm, a * 0.25); halo(x, y, r * 4.2, glowWarm, a * 0.45);
+  const cg = ctx.createRadialGradient(x, y, r * 1.02, x, y, r * 2.3); cg.addColorStop(0, 'rgba(255, 232, 175, .38)'); cg.addColorStop(1, 'rgba(255, 232, 175, 0)');
+  ctx.globalAlpha = a; ctx.fillStyle = cg; ctx.fillRect(x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8);
+  ball(x, y, r, mix('#fff8e0', '#ffd9a0', low), mix('#ffe08f', '#ffb872', low), mix('#ffc36b', '#ff9a5a', low));
+  ctx.strokeStyle = 'rgba(255, 250, 230, .45)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.stroke();
+}
+const CRATERS = [[-0.3, -0.25, 0.2], [0.28, -0.1, 0.15], [0.05, 0.32, 0.22], [-0.48, 0.2, 0.11], [0.42, 0.38, 0.1], [0.02, -0.55, 0.11], [-0.1, 0.0, 0.08]];
+function drawMoon(x, y, r, a) {                       // soft halos, a ball with craters, a shaded edge and a pale ring around it
+  halo(x, y, r * 7, glowWhite, a * 0.22); halo(x, y, r * 3.2, glowWhite, a * 0.4);
+  ctx.globalAlpha = a * 0.18; ctx.strokeStyle = '#f3ecd6'; ctx.lineWidth = r * 0.08; ctx.beginPath(); ctx.arc(x, y, r * 1.55, 0, 6.2832); ctx.stroke();
+  ctx.globalAlpha = a; ball(x, y, r, '#fffbea', '#efe3c4', '#cbbf9f');
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.clip();
+  CRATERS.forEach(([cx, cy, cr]) => { ctx.fillStyle = 'rgba(150, 138, 112, .24)'; ctx.beginPath(); ctx.arc(x + cx * r, y + cy * r, cr * r, 0, 6.2832); ctx.fill(); ctx.strokeStyle = 'rgba(255, 252, 238, .3)'; ctx.lineWidth = r * 0.025; ctx.beginPath(); ctx.arc(x + cx * r - cr * r * 0.12, y + cy * r - cr * r * 0.12, cr * r, 3.6, 5.4); ctx.stroke(); });
+  const sh = ctx.createRadialGradient(x - r * 0.45, y - r * 0.45, r * 0.7, x, y, r * 1.05); sh.addColorStop(0, 'rgba(40, 40, 80, 0)'); sh.addColorStop(1, 'rgba(40, 40, 80, .38)');
+  ctx.fillStyle = sh; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.restore();
+  ctx.strokeStyle = 'rgba(255, 252, 238, .35)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.stroke();
+}
+function bodyArc(h, rise, set, wrap) {                 // 0..1 along its path across the sky, or -1 when it is below the horizon
+  const len = (set - rise + 24) % 24, f = ((h - rise + 24) % 24) / len; return f <= 1 ? f : -1;
+}
+let last = 0, lastWx = '';
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;
+  const run = mode !== 'paused';
+  if (run) dayElapsed += dt;
+  const cs = clockState(), h = cs.h, k = sky(h), dark = k.dark, lvl = onLevel(h);
+  if (run) processQueue();
+  const day = (startDay - 1 + cs.n) % 365 + 1, wx = weatherAt(day, h), snowCap = snowCapAt(day);
+  clockEl.textContent = clockText(day, h);
+  const tp = towerPalette(day), wxText = (tp.name ? tp.name + ' · ' : '') + wx.se + (wx.amt > 0.08 ? ' · ' + wx.type : ''); if (wxText !== lastWx) { wxEl.textContent = wxText; lastWx = wxText; }
+  const tt = tp.pal[Math.floor(h / 24 * tp.pal.length * 2 + day) % tp.pal.length], kc = 1 - Math.exp(-dt * 2.2);
+  for (let i = 0; i < 3; i++) towerCur[i] += (tt[i] - towerCur[i]) * kc;
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1;
+  const g = ctx.createLinearGradient(0, 0, 0, H * 0.95);
+  g.addColorStop(0, k.top); g.addColorStop(0.55, k.mid); g.addColorStop(1, k.hor);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  const sv = clamp((dark - 0.5) / 0.5);                 // stars: many, each swelling and fading on its own slow beat; the bigger ones carry a small cross of light
+  if (sv > 0) stars.forEach(st => {
+    const tw = 0.5 + 0.5 * Math.sin(now / 1000 / st.per * 6.2832 + st.ph), amp = reduceMotion ? 0.15 : 1;
+    const al = sv * (0.28 + 0.62 * (1 - amp + amp * tw)), x = st.x * W, y = st.y * H;
+    ctx.globalAlpha = al; ctx.fillStyle = '#fff6e0'; ctx.beginPath(); ctx.arc(x, y, st.r * (0.85 + 0.3 * tw * amp), 0, 6.2832); ctx.fill();
+    if (st.big) {
+      const gl = Math.pow(tw, 3) * amp * st.r * 7; ctx.globalAlpha = al * 0.7; ctx.strokeStyle = '#fff6e0'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(x - gl, y); ctx.lineTo(x + gl, y); ctx.moveTo(x, y - gl); ctx.lineTo(x, y + gl); ctx.stroke();
+    }
+  });
+  const hy = H * 0.7, top = H * 0.14, arcX = f => lerp(0.1, 0.9, f) * W, arcY = f => hy - Math.sin(f * Math.PI) * (hy - top);
+  const fs = bodyArc(h, 6.2, 19.2), fm = bodyArc(h, 18.8, 6.8);
+  const edge = f => ss(Math.min(f, 1 - f) / 0.07);
+  if (fs >= 0) drawSun(arcX(fs), arcY(fs), Math.min(W, H) * 0.05, edge(fs), 1 - Math.sin(fs * Math.PI));
+  if (fm >= 0) drawMoon(arcX(fm), arcY(fm), Math.min(W, H) * 0.045, edge(fm));
+  // clouds drift slowly; white by day, dark and soft at night
+  const cc = mix('#ffffff', '#2a2f55', clamp(dark * 1.2)), cr = hex(cc.startsWith('#') ? cc : '#ffffff');
+  clouds.forEach(c => {
+    const cx = ((c.x * W + (reduceMotion ? 0 : now / 1000 * c.v)) % (W + 500)) - 250, cy = c.y * H, r = c.sz * Math.min(W, H);
+    ctx.globalAlpha = 0.16 + 0.1 * (1 - dark);
+    for (let i = 0; i < 4; i++) { const px = cx + (i - 1.5) * r * 0.8, py = cy + (i % 2 ? -0.15 : 0.1) * r, rr = r * (1.1 - Math.abs(i - 1.5) * 0.18); const cg = ctx.createRadialGradient(px, py, 0, px, py, rr); cg.addColorStop(0, cc.replace('rgb(', 'rgba(').replace(')', ',0.9)')); cg.addColorStop(1, cc.replace('rgb(', 'rgba(').replace(')', ',0)')); ctx.fillStyle = cg; ctx.fillRect(px - rr, py - rr, rr * 2, rr * 2); }
+  });
+
+  if (wx.amt > 0 && (wx.type === 'rain' || wx.type === 'snow')) { ctx.globalAlpha = wx.amt * (wx.type === 'rain' ? 0.26 : 0.16); ctx.fillStyle = wx.type === 'rain' ? '#39455f' : '#aab6cc'; ctx.fillRect(0, 0, W, H); }   // grey weather dims the sky, sun and moon
+  ctx.globalAlpha = 1;
+  const vis = 0.2 + 0.7 * dark;
+  for (let li = 0; li < 3; li++) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(shadows[li], 0, 0, W, H);
+    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+    const base = layerColor(li, k.p, false), slab = layerColor(li, k.p, true);
+    ctx.fillStyle = base; blds[li].filter(b => b.style !== 'slab').forEach(b => { shapePath(ctx, b); ctx.fill(); });
+    ctx.fillStyle = slab; blds[li].filter(b => b.style === 'slab').forEach(b => { shapePath(ctx, b); ctx.fill(); });
+    const lightA = 0.07 + 0.11 * (1 - dark);          // depth: each tower gets its own tone, a lit left edge and top ledge, a shaded right face, and low haze on the far layers
+    blds[li].forEach(b => {
+      if (b.style === 'tower') return;
+      const x = b.x, w = b.w, t = b.top, hh = VH + 120 - t;
+      ctx.fillStyle = b.tone > 0 ? 'rgba(255, 255, 255, ' + b.tone.toFixed(3) + ')' : 'rgba(0, 0, 20, ' + (-b.tone).toFixed(3) + ')'; ctx.fillRect(x, t, w, hh);
+      const fg = ctx.createLinearGradient(x, 0, x + w, 0); fg.addColorStop(0, 'rgba(255, 238, 215, ' + (lightA * 0.6).toFixed(3) + ')'); fg.addColorStop(0.55, 'rgba(255, 238, 215, 0)'); fg.addColorStop(0.78, 'rgba(6, 4, 30, 0.04)'); fg.addColorStop(1, 'rgba(6, 4, 30, 0.22)');
+      ctx.fillStyle = fg; ctx.fillRect(x, t, w, hh);
+      ctx.fillStyle = 'rgba(6, 4, 30, 0.16)'; ctx.fillRect(x + w * 0.84, t, w * 0.16, hh);
+      ctx.fillStyle = 'rgba(255, 240, 220, ' + lightA.toFixed(3) + ')'; ctx.fillRect(x, t, w * 0.035, hh); ctx.fillRect(x, t, w, 3);
+      if (snowCap > 0.02) { ctx.fillStyle = 'rgba(244, 248, 255, ' + (snowCap * 0.85).toFixed(3) + ')'; ctx.fillRect(x - 2, t - 4, w + 4, 6); }
+    });
+    if (li < 2) { const hz = k.hor.replace('rgb(', 'rgba(').replace(')', ','), hg = ctx.createLinearGradient(0, VH - 560, 0, VH); hg.addColorStop(0, hz + '0)'); hg.addColorStop(1, hz + (li === 0 ? 0.5 : 0.22) + ')'); ctx.fillStyle = hg; ctx.fillRect(-100, VH - 560, VW + 200, 700); }
+    ctx.fillStyle = 'rgba(8, 6, 30, ' + lerp(0.17, 0.3, dark).toFixed(3) + ')'; ctx.beginPath();
+    for (const w of winsBy[li]) if (w.vis) ctx.rect(w.vx - w.ww / 2, w.vy - w.wh / 2, w.ww, w.wh);
+    ctx.fill();
+
+    const lit = [];
+    for (const w of winsBy[li]) {
+      if (!w.vis) continue;
+      if (run) {
+        let on = w.force !== null ? w.force : lvl > w.thr;
+        if (w.tower) {                                     // the tower's lights follow the night; a touch switches one off or on (white)
+          const slT = w.force !== null ? (w.force ? 1 : 0) : ss((dark - 0.25) / 0.5), k3 = 1 - Math.exp(-dt * 3);
+          w.sl += (slT - w.sl) * k3; w.wa += ((w.force === true ? 1 : 0) - w.wa) * k3; on = slT > 0.3;
+        }
+        w.a += ((on ? 1 : 0) - w.a) * (1 - Math.exp(-dt * (on ? 2.2 : 1.6)));
+        if (w.pulse > 0) w.pulse = Math.max(0, w.pulse - dt / 1.4);
+      }
+      if (w.a > 0.01 || w.pulse > 0.02) lit.push(w);
+    }
+    for (const w of lit) { const tw = w.tower && w.wa > 0.5; ctx.globalAlpha = Math.max(w.a * (w.force || tw ? Math.max(vis, 0.9) : vis), w.pulse * 0.7 * (0.4 + 0.6 * dark)); ctx.fillStyle = tw ? '#ffffff' : w.col; ctx.fillRect(w.vx - w.ww / 2, w.vy - w.wh / 2, w.ww, w.wh); }
+    ctx.globalCompositeOperation = 'lighter';
+    for (const w of lit) {
+      const p = reduceMotion ? 0 : w.pulse, gw = Math.max(w.ww * 2.4, 22) * (1 + 0.5 * p), gh = Math.max(w.wh * 2.4, 22) * (1 + 0.5 * p);
+      ctx.globalAlpha = Math.max(w.a * vis, w.pulse * 0.6) * (0.3 + 0.35 * w.pulse);
+      ctx.drawImage(w.acc >= 0 ? ACC_GLOW[w.acc] : glowWarm, w.vx - gw / 2, w.vy - gh / 2, gw, gh);
+    }
+    if (li === 1) {                                     // the CN Tower's lights, a stretch at a time: in their colours at night, off by day; touch a pane to switch its stretch off or on (white), and once more to let it follow the hour again
+      const p = CN_POD, tc = towerCur.map(Math.round), frac = tPanes.reduce((n, w) => n + w.wa, 0) / tPanes.length, avgSl = tPanes.reduce((n, w) => n + w.sl, 0) / tPanes.length, podSl = tPod.reduce((n, w) => n + w.sl, 0) / tPod.length;
+      const gcol = mixRGB(tc, WHITE, frac).map(Math.round);
+      if (avgSl > 0.01) {
+        ctx.globalAlpha = 1; drawGlow(CN_X, (p + VH) / 2, 70, (VH - p + 40) / 2, gcol, avgSl * 0.5); drawGlow(CN_X, (CN_TOP + p) / 2, 36, (p - CN_TOP + 20) / 2, gcol, avgSl * 0.45);
+        const seg = (w, y0, y1, hw0, hw1) => {            // one stretch of the strip around a pane
+          const al = w.sl * 0.92; if (al < 0.02) return;
+          ctx.globalAlpha = al; ctx.fillStyle = css(mixRGB(tc, WHITE, w.wa));
+          ctx.beginPath(); ctx.moveTo(CN_X - hw0, y0); ctx.lineTo(CN_X + hw0, y0); ctx.lineTo(CN_X + hw1, y1); ctx.lineTo(CN_X - hw1, y1); ctx.fill();
+        };
+        tShaft.forEach(w => { const y0 = w.vy - 8.5, y1 = w.vy + 8.5; seg(w, y0, y1, towerHW(y0) * 0.38, towerHW(y1) * 0.38); });
+        tSpire.forEach(w => seg(w, w.vy - 13, w.vy + 13, 1.2, 1.2));
+        ctx.globalAlpha = avgSl * 0.92; ctx.fillStyle = css(mixRGB(tc, WHITE, frac)); ctx.fillRect(CN_X - 2, p - 100, 4, 62);   // the shaft between the pod and the sky pod
+        const a = podSl;
+        ctx.globalAlpha = a * 0.85; ctx.strokeStyle = '#fff1d8'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.ellipse(CN_X, p + 3, 46, 6.5, 0, 0, 6.2832); ctx.stroke();
+        ctx.globalAlpha = a * 0.4; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(CN_X, p - 16, 28, 4, 0, 0, 6.2832); ctx.stroke(); ctx.beginPath(); ctx.ellipse(CN_X, p - 98, 11, 2.6, 0, 0, 6.2832); ctx.stroke();
+        ctx.globalAlpha = a * 0.5; ctx.drawImage(glowWhite, CN_X - 60, p - 36, 120, 70);
+      }
+      blds[1].filter(b => b.blue && dark > 0.05).forEach(b => { const a = dark; ctx.globalAlpha = a * 0.55; ctx.drawImage(glowBlue, b.x - 30, b.top - 40, b.w + 60, 110); ctx.globalAlpha = a * 0.9; ctx.fillStyle = '#3f6bff'; ctx.fillRect(b.x, b.top, b.w, 30); ctx.fillRect(b.x + b.w - 7, b.top + 30, 4, b.h * 0.5); });
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  if (wx.amt > 0.01) drawWeather(wx.type, wx.amt, dt, now, run);
+  ctx.globalAlpha = 1;
+}
+/* ---------- weather: rain, snow, falling leaves, blossom ---------- */
+const LEAF = ['#d9792b', '#c2452d', '#e2a93b', '#a85a2a'], PET = ['#ffc4d6', '#fff0f4', '#ffb0c8'];
+let parts = null;
+function makeParts() {
+  const r = mulberry32(99), mk = (n, f) => Array.from({ length: n }, f);
+  parts = {
+    rain: mk(260, () => ({ x: r(), y: r(), l: 12 + r() * 14, v: 0.8 + r() * 0.4 })),
+    snow: mk(220, () => ({ x: r(), y: r(), r: 1 + r() * 2.2, v: 0.05 + r() * 0.07, ph: r() * 6.28, sw: 6 + r() * 14 })),
+    leaves: mk(46, () => ({ x: r(), y: r(), r: 5 + r() * 5, v: 0.06 + r() * 0.06, ph: r() * 6.28, sw: 30 + r() * 50, rot: r() * 6.28, rs: (r() - 0.5) * 2, col: LEAF[(r() * 4) | 0] })),
+    petals: mk(70, () => ({ x: r(), y: r(), r: 2.5 + r() * 2.5, v: 0.05 + r() * 0.05, ph: r() * 6.28, sw: 20 + r() * 30, rot: r() * 6.28, rs: (r() - 0.5) * 3, col: PET[(r() * 3) | 0] }))
+  };
+}
+function drawWeather(type, amt, dt, now, run) {
+  const arr = parts[type === 'rain' ? 'rain' : type === 'snow' ? 'snow' : type === 'leaves' ? 'leaves' : 'petals'], calm = reduceMotion ? 0.5 : 1, n = Math.ceil(arr.length * amt * (reduceMotion ? 0.6 : 1)), t = now / 1000;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (let i = 0; i < n; i++) {
+    const p = arr[i];
+    if (run) { p.y += p.v * calm * dt; if (p.rot !== undefined) p.rot += p.rs * dt; if (p.y > 1.05) { p.y = -0.05; p.x = Math.random(); } }
+    const x = p.x * W + (p.sw ? Math.sin(t * 0.8 + p.ph) * p.sw : 0), y = p.y * H;
+    if (type === 'rain') { ctx.globalAlpha = 0.22 * amt; ctx.strokeStyle = '#cfe0f5'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - p.l * 0.18, y - p.l); ctx.stroke(); }
+    else if (type === 'snow') { ctx.globalAlpha = 0.8 * amt; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, p.r, 0, 6.2832); ctx.fill(); }
+    else { ctx.globalAlpha = 0.9 * amt; ctx.fillStyle = p.col; ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot); ctx.beginPath(); ctx.ellipse(0, 0, p.r, p.r * (type === 'leaves' ? 0.5 : 0.62), 0, 0, 6.2832); ctx.fill(); if (type === 'leaves') { ctx.strokeStyle = 'rgba(90, 40, 20, .5)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-p.r, 0); ctx.lineTo(p.r, 0); ctx.stroke(); } ctx.restore(); }
+  }
+}
+
+addEventListener('resize', resize);
+makeParts(); resize(); ui();
+requestAnimationFrame(frame);
+setTimeout(() => { showBar(); if (!started) { infoBox.classList.add('open'); infoBox.setAttribute('aria-hidden', 'false'); } }, 500);   // the page opens paused: the info card slides in and the bar rises with start ready
+</script>
+</body>
+</html>
