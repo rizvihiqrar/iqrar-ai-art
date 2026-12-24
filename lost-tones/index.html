@@ -135,7 +135,7 @@ const CAP = 16;                                 // most rounds a phone can hold
 const BPM = 76;
 const ROOT = 293.66;                            // D4
 const DIA = [0, 2, 4, 5, 7, 9, 11];             // D major, so the tunes mostly agree when they play together
-const LEVELS = [['soft', 1.0], ['quiet', 0.4], ['mute', 0]];
+const LEVELS = [['soft', 0.6], ['quiet', 0.25], ['mute', 0]];
 const VG = 1.6;                                // loudness of one phone
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MOTION = reduceMotion ? 0.3 : 1;
@@ -374,7 +374,9 @@ function initAudio() {
   const conv = ac.createConvolver(); conv.buffer = impulse(3.4, 3);   // a big hall
   const wet = ac.createGain(); wet.gain.value = 0.45;
   voiceIn.connect(dry).connect(lp); voiceIn.connect(conv).connect(wet).connect(lp);
-  lp.connect(comp).connect(master).connect(ac.destination);
+  lp.connect(comp).connect(master);
+  const lim = ac.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;   // a safety limiter: nothing reaches the speakers over full scale
+  master.connect(lim).connect(ac.destination);
   SECS.forEach((S, s) => {                       // one small bus per section: its level, and a soft low-pass for the beepers
     const g = ac.createGain(); g.gain.value = S.vol;
     if (s === 1) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500; g.connect(f).connect(voiceIn); } else g.connect(voiceIn);
